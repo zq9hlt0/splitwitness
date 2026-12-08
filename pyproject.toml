@@ -4,18 +4,18 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "splitwitness"
-version = "0.2.2"
+version = "0.2.3"
 description = "Offline transitive split-constraint audits with bounded witness paths"
-authors = [{name = "Anish Pentyala"}]
+authors = [{name = "zq9hlt0"}]
 keywords = ["machine-learning", "data-leakage", "csv", "data-validation"]
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
 
 [project.urls]
-Homepage = "https://github.com/anishpentyala/splitwitness"
-Repository = "https://github.com/anishpentyala/splitwitness"
-Issues = "https://github.com/anishpentyala/splitwitness/issues"
+Homepage = "https://github.com/zq9hlt0/splitwitness"
+Repository = "https://github.com/zq9hlt0/splitwitness"
+Issues = "https://github.com/zq9hlt0/splitwitness/issues"
 
 [project.scripts]
 splitwitness = "splitwitness.__main__:main"

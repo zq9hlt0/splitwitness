@@ -1,6 +1,6 @@
 # splitwitness
 
-[![Tests](https://github.com/anishpentyala/splitwitness/actions/workflows/ci.yml/badge.svg)](https://github.com/anishpentyala/splitwitness/actions)
+[![Tests](https://github.com/zq9hlt0/splitwitness/actions/workflows/ci.yml/badge.svg)](https://github.com/zq9hlt0/splitwitness/actions)
 
 Audit an existing train/validation/test assignment against explicit links that
 must stay in one partition. Get exact component counts and optional short,

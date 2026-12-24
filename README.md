@@ -156,6 +156,44 @@ not the semantic counts or witness selection. Digests are not signatures and do
 not authenticate provenance, completeness or an immutable simultaneous snapshot
 of both files. Each input is read once, sequentially.
 
+## Inspect one explicit link without changing the audit
+
+An audit witness is one path, not proof that every link on it is necessary.
+`--inspect-link RECORD` adds a bounded hypothetical check for one explicit
+link. `RECORD` is the logical CSV record number in the links file: the header
+is 1 and the first link is 2. A quoted multiline field is still part of one
+record. Reordering links changes their record numbers.
+
+```sh
+splitwitness examples/bridge-records.csv examples/bridge-links.csv --examples 1 --inspect-link 4
+splitwitness examples/bridge-records.csv examples/bridge-links.csv --inspect-link 6
+```
+
+The synthetic diamond has two routes between its opposite vertices and one
+extra link to a leaf. Record 4 is on the ordinary shortest witness, but is
+`REDUNDANT`: the inspected endpoints would still be connected in 3 hops, with
+all 5 records and 6 cross-split pairs still connected. Record 6 is a `BRIDGE`:
+its endpoints would no longer connect, producing groups of 4 and 1. The group
+of 4 still spans two splits, retaining 3 cross-split pairs. Neither inspection
+changes the ordinary witness, counts or exit status of the full audit.
+
+An exact link means its unordered endpoint pair **and** relation. A different
+relation joining the same endpoints remains, as do all other links. A
+`SELF_LINK` has the same endpoint twice and leaves it reachable in 0 hops. A
+missing or invalid selection fails the whole request with no report. Membership
+mode does not support this option. The Python equivalent is
+`audit(records, links, inspect_link=4)`.
+
+`link_inspection` reports original and remaining component sizes, split counts,
+remaining shortest hop count (or `null`), and remaining whole-audit counts of
+connected cross-split pairs and violating components. It adds no identifiers
+or relation strings; `--examples` can still expose them as described above.
+The analysis retains adjacency for this opt-in mode and walks only the selected
+component, in time linear in its vertices and adjacency entries. It still uses
+the ordinary input limits and does not produce a replacement manifest. This is
+a connectivity diagnostic, not evidence about the relationship's accuracy or
+advice to remove a link, delete a record, or change a split.
+
 ## Limits and privacy
 
 Acceptance caps are configurable with `--max-bytes` (per file, default 16 MiB),

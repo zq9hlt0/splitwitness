@@ -130,13 +130,91 @@ def _witness(members, splits, adjacency, edge_cap):
     }
 
 
-def audit(records_path, links_path, *, examples=0, max_witness_edges=20, limits=None):
+def _split_pair_count(counts):
+    total = sum(counts.values())
+    return (total * total - sum(n * n for n in counts.values())) // 2
+
+
+def _link_inspection(link_record, selected, adjacency, splits, cross_pairs, violations):
+    left, right, selected_relation = selected
+
+    def reachable(start):
+        distance = {start: 0}
+        queue = deque([start])
+        counts = Counter()
+        while queue:
+            key = queue.popleft()
+            counts[splits[key]] += 1
+            for neighbor, relation in adjacency[key]:
+                # Skip exactly this relation on these endpoints in both
+                # orientations. Parallel links of other relations remain.
+                if relation == selected_relation and (
+                    (key == left and neighbor == right)
+                    or (key == right and neighbor == left)
+                ):
+                    continue
+                if neighbor not in distance:
+                    distance[neighbor] = distance[key] + 1
+                    queue.append(neighbor)
+        return distance, counts
+
+    def summary(endpoints, counts):
+        return {
+            "contains_endpoints": endpoints,
+            "records": sum(counts.values()),
+            "split_counts": dict(sorted(counts.items())),
+            "cross_split_record_pairs": _split_pair_count(counts),
+        }
+
+    distance, left_counts = reachable(left)
+    remaining_hops = distance.get(right)
+    if remaining_hops is None:
+        _, right_counts = reachable(right)
+        original = left_counts + right_counts
+        parts = [summary(["left"], left_counts), summary(["right"], right_counts)]
+        classification = "BRIDGE"
+    else:
+        original = left_counts
+        parts = [summary(["left", "right"], left_counts)]
+        classification = "SELF_LINK" if left == right else "REDUNDANT"
+    before = summary(["left", "right"], original)
+    disconnected = before["cross_split_record_pairs"] - sum(
+        part["cross_split_record_pairs"] for part in parts
+    )
+    return {
+        "link_record": link_record,
+        "classification": classification,
+        "remaining_endpoint_hops": remaining_hops,
+        "original_component": before,
+        "remaining_components": parts,
+        "cross_split_pairs_disconnected": disconnected,
+        "whole_audit_remaining_cross_split_pairs": cross_pairs - disconnected,
+        "whole_audit_remaining_violating_components": violations
+        - (len(original) > 1)
+        + sum(len(part["split_counts"]) > 1 for part in parts),
+        "scope": "hypothetical omission of one validated link; original audit unchanged",
+    }
+
+
+def audit(
+    records_path,
+    links_path,
+    *,
+    examples=0,
+    max_witness_edges=20,
+    limits=None,
+    inspect_link=None,
+):
     """Return a complete JSON-ready report or raise AuditError.
 
     Links assert that endpoints must share a partition. All links participate;
     relation strings label evidence and do not select or weaken constraints.
+    Optional inspect_link is the logical CSV record number (header is 1).
+    Its supplemental diagnostic never changes the original audit.
     """
     _integer("examples", examples, 0)
+    if inspect_link is not None:
+        _integer("inspect_link", inspect_link, 2)
     _integer("max_witness_edges", max_witness_edges, 0)
     if limits is None:
         limits = Limits()
@@ -165,7 +243,7 @@ def audit(records_path, links_path, *, examples=0, max_witness_edges=20, limits=
     )
     groups = _Groups(splits)
     seen = set()
-    adjacency = defaultdict(list) if examples else None
+    adjacency = defaultdict(list) if examples or inspect_link is not None else None
     incident = set()
     crossing_links = 0
     for number, (left, right, relation) in enumerate(rows, 2):
@@ -182,6 +260,9 @@ def audit(records_path, links_path, *, examples=0, max_witness_edges=20, limits=
             adjacency[right].append((left, relation))
         crossing_links += splits[left] != splits[right]
     link_count = len(rows)
+    if inspect_link is not None and inspect_link > link_count + 1:
+        raise AuditError("links: inspected record does not exist")
+    selected = rows[inspect_link - 2] if inspect_link is not None else None
     del rows, seen
     components = defaultdict(list)
     for key in sorted(splits):
@@ -196,9 +277,7 @@ def audit(records_path, links_path, *, examples=0, max_witness_edges=20, limits=
         if len(counts) > 1:
             affected.update(counts)
             bad.append((members, counts))
-            cross_pairs += (
-                len(members) ** 2 - sum(n * n for n in counts.values())
-            ) // 2
+            cross_pairs += _split_pair_count(counts)
     bad.sort(key=lambda item: item[0][0])
     samples = []
     for members, counts in bad[:examples]:
@@ -210,7 +289,7 @@ def audit(records_path, links_path, *, examples=0, max_witness_edges=20, limits=
                 "witness": _witness(members, splits, adjacency, max_witness_edges),
             }
         )
-    return {
+    report = {
         "schema_version": 1,
         "passed": not bad,
         "policy": "all_declared_links_must_stay_within_one_split",
@@ -237,3 +316,8 @@ def audit(records_path, links_path, *, examples=0, max_witness_edges=20, limits=
         },
         "inputs": {"records": records_receipt, "links": links_receipt},
     }
+    if selected is not None:
+        report["link_inspection"] = _link_inspection(
+            inspect_link, selected, adjacency, splits, cross_pairs, len(bad)
+        )
+    return report

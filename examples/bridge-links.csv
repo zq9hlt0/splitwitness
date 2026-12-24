@@ -1,0 +1,6 @@
+left_id,right_id,relation
+A,B,r
+A,C,r
+B,D,r
+C,D,r
+D,E,r
